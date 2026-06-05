@@ -5,7 +5,7 @@ import sys
 from methods import print_error
 
 
-libname = "EXTENSION-NAME"
+libname = "GD-MeshPotato"
 projectdir = "project"
 
 localEnv = Environment(tools=["default"], PLATFORM="")
@@ -38,7 +38,23 @@ Run the following command to download godot-cpp:
 env = SConscript("godot-cpp/SConstruct", {"env": env, "customs": customs})
 
 env.Append(CPPPATH=["src/"])
-sources = Glob("src/*.cpp")
+env.Append(CCFLAGS=['-fexceptions'])
+
+
+# Collect all .cpp sources recursively under src/
+sources = []
+import os
+for root, dirs, files in os.walk('src'):
+    for fname in files:
+        if not fname.endswith('.cpp'):
+            continue
+
+        path = os.path.join(root, fname)
+        # Exclude optional Raylib-only core integrations from the default build.
+        if path == os.path.join('src', 'core', 'mesh_adapter.cpp'):
+            continue
+
+        sources.append(path)
 
 if env["target"] in ["editor", "template_debug"]:
     try:
@@ -62,3 +78,5 @@ copy = env.Install("{}/bin/{}/".format(projectdir, env["platform"]), library)
 
 default_args = [library, copy]
 Default(*default_args)
+
+# pyright: reportUndefinedVariable=false
