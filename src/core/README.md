@@ -119,8 +119,9 @@ Fields:
 
 ### `src/core/interpolator.h`
 
-#### `void solve_1d_parameters(ParameterMatrixSolver* solver, const ParameterConfig* configs, const float* input_values)`
-
+```cpp
+void solve_1d_parameters(ParameterMatrixSolver* solver, const ParameterConfig* configs, const float* input_values)
+```
 Purpose:
 - generate active keyframe weights for 1D parameters.
 
@@ -135,8 +136,9 @@ Behavior:
 
 ### `src/core/morph.h`
 
-#### `void reset_mesh_to_base(MeshVertexPool* mesh)`
-
+```cpp
+void reset_mesh_to_base(MeshVertexPool* mesh)
+```
 Purpose:
 - restore a mesh to its bind pose.
 
@@ -147,8 +149,9 @@ Behavior:
 - copies `base_x/base_y` into `curr_x/curr_y`.
 - does not modify UV or GPU output data.
 
-#### `void apply_morph_deltas(MeshVertexPool* mesh, const ParameterMatrixSolver* solver, const KeyframeDeltaPool* delta_pool)`
-
+```cpp
+void apply_morph_deltas(MeshVertexPool* mesh, const ParameterMatrixSolver* solver, const KeyframeDeltaPool* delta_pool)
+```
 Purpose:
 - apply weighted morph deltas and update runtime vertex positions.
 
@@ -161,8 +164,9 @@ Behavior:
 - reads base positions and delta arrays.
 - writes final deformed positions to `mesh->curr_x` / `mesh->curr_y`.
 
-#### `void update_keyframe_delta_from_editor(KeyframeDeltaPool* delta_pool, const MeshVertexPool* mesh, const ParameterMatrixSolver* solver, uint32_t keyframe_index, uint32_t vertex_index, float editor_x, float editor_y)`
-
+```cpp
+void update_keyframe_delta_from_editor(KeyframeDeltaPool* delta_pool, const MeshVertexPool* mesh, const ParameterMatrixSolver* solver, uint32_t keyframe_index, uint32_t vertex_index, float editor_x, float editor_y)
+```
 Purpose:
 - update a keyframe delta from editor-driven vertex movement.
 
@@ -179,8 +183,9 @@ Behavior:
 
 ### `src/core/deformers/warp_grid.h`
 
-#### `void resolve_warp_grid_hierarchy(WarpGridPool* warps, uint32_t warp_count)`
-
+```cpp
+void resolve_warp_grid_hierarchy(WarpGridPool* warps, uint32_t warp_count)
+```
 Purpose:
 - resolve hierarchical warp grid transforms.
 
@@ -192,8 +197,9 @@ Behavior:
 - computes active child control positions from parent grids.
 - updates `control_x/control_y` for every grid.
 
-#### `void evaluate_warp_grid_forward(MeshVertexPool* mesh, const WarpGridPool* warp)`
-
+```cpp
+void evaluate_warp_grid_forward(MeshVertexPool* mesh, const WarpGridPool* warp)
+```
 Purpose:
 - deform mesh vertices using a warp grid.
 
@@ -205,8 +211,9 @@ Behavior:
 - evaluates bilinear warp for every bound vertex.
 - writes results into `mesh->curr_x` / `mesh->curr_y`.
 
-#### `void propagate_inverse_to_parent(WarpGridPool* warps, uint32_t warp_count, uint32_t src_warp_index, uint32_t child_control_index, float target_x, float target_y)`
-
+```cpp
+void propagate_inverse_to_parent(WarpGridPool* warps, uint32_t warp_count, uint32_t src_warp_index, uint32_t child_control_index, float target_x, float target_y)
+```
 Purpose:
 - propagate child control edits back into the parent grid.
 
@@ -220,8 +227,9 @@ Parameters:
 Behavior:
 - updates parent control handles to move the child toward the target.
 
-#### `void free_warp_transformed_buffers(WarpGridPool* warps, uint32_t warp_count)`
-
+```cpp
+void free_warp_transformed_buffers(WarpGridPool* warps, uint32_t warp_count)
+```
 Purpose:
 - release temporary warped control scratch memory.
 
@@ -232,8 +240,9 @@ Parameters:
 Behavior:
 - frees any lazily allocated transformed control arrays.
 
-#### `void inverse_solve_child_control(WarpGridPool* warps, uint32_t warp_count, uint32_t src_warp_index, uint32_t child_control_index, float target_x, float target_y, uint32_t iterations)`
-
+```cpp
+void inverse_solve_child_control(WarpGridPool* warps, uint32_t warp_count, uint32_t src_warp_index, uint32_t child_control_index, float target_x, float target_y, uint32_t iterations)
+```
 Purpose:
 - iteratively refine inverse warp edits.
 
@@ -250,8 +259,9 @@ Behavior:
 
 ### `src/core/pipeline.h`
 
-#### `void evaluate_deformation_pipeline(DeformationPipelineContext* ctx, const ParameterMatrixSolver* solver, const KeyframeDeltaPool* delta_pool)`
-
+```cpp
+void evaluate_deformation_pipeline(DeformationPipelineContext* ctx, const ParameterMatrixSolver* solver, const KeyframeDeltaPool* delta_pool)
+```
 Purpose:
 - execute the full deformation pipeline for all meshes.
 
@@ -267,8 +277,9 @@ Behavior:
 - evaluates warp deformation.
 - leaves data ready for GPU marshalling.
 
-#### `void evaluate_deformation_pipeline_no_resolve(DeformationPipelineContext* ctx, const ParameterMatrixSolver* solver, const KeyframeDeltaPool* delta_pool)`
-
+```cpp
+void evaluate_deformation_pipeline_no_resolve(DeformationPipelineContext* ctx, const ParameterMatrixSolver* solver, const KeyframeDeltaPool* delta_pool)
+```
 Purpose:
 - pipeline execution when warp hierarchy is already resolved.
 
@@ -281,8 +292,9 @@ Behavior:
 
 ### `src/core/gpu_output.h`
 
-#### `float* allocate_gpu_output_buffer(MeshVertexPool* mesh)`
-
+```cpp
+float* allocate_gpu_output_buffer(MeshVertexPool* mesh)
+```
 Purpose:
 - reserve an interleaved GPU output buffer.
 
@@ -296,8 +308,9 @@ Behavior:
 - sets `mesh->gpu_output`.
 - reserves owned storage in `gpu_output_storage`.
 
-#### `void free_gpu_output_buffer(MeshVertexPool* mesh)`
-
+```cpp
+void free_gpu_output_buffer(MeshVertexPool* mesh)
+```
 Purpose:
 - free the mesh GPU output buffer.
 
@@ -307,8 +320,9 @@ Parameters:
 Behavior:
 - clears `mesh->gpu_output` and storage.
 
-#### `void marshal_gpu_output(MeshVertexPool* mesh)`
-
+```cpp
+void marshal_gpu_output(MeshVertexPool* mesh)
+```
 Purpose:
 - write deformed vertex data into interleaved GPU format.
 
