@@ -3,6 +3,7 @@
 #include <vector>
 #include <cstdint>
 #include <cmath>
+#include <string>
 
 namespace topology {
 
@@ -45,7 +46,7 @@ struct Triangle {
  * @param triangles Output triangles (indices into points array)
  * @return true if triangulation succeeded, false if input invalid
  */
-bool triangulate_delaunay(const std::vector<Point2D>& points, std::vector<Triangle>& triangles);
+bool triangulate_delaunay(const std::vector<Point2D>& points, std::vector<Triangle>& triangles, std::string& error_message);
 
 /**
  * Generate a constrained Delaunay triangulation that respects edge constraints.

@@ -1,0 +1,8 @@
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/CMakeFiles/GD-MeshPotato.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/CMakeFiles/generate_doc_source.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/CMakeFiles/edit_cache.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/CMakeFiles/rebuild_cache.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/godot-cpp/CMakeFiles/generate_bindings.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/godot-cpp/CMakeFiles/godot-cpp.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/godot-cpp/CMakeFiles/edit_cache.dir
+/home/reidra/Documents/project_file/pepoproject/GD-MeshPotato/build/godot-cpp/CMakeFiles/rebuild_cache.dir

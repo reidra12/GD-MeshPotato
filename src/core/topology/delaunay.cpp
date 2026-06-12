@@ -3,6 +3,7 @@
 #include <vector>
 #include <cmath>
 #include <limits>
+#include <string>
 
 namespace topology {
 
@@ -25,8 +26,8 @@ static Circle compute_circumcircle(const Point2D& p0, const Point2D& p1, const P
     
     float aa = ax * ax + ay * ay;
     float bb = bx * bx + by * by;
-    float ux = (bb * ay - aa * by) / d;
-    float uy = (aa * bx - bb * ax) / d;
+    float ux = (aa * by - bb * ay) / d;
+    float uy = (bb * ax - aa * bx) / d;
     
     return {p0.x + ux, p0.y + uy, ux * ux + uy * uy};
 }
@@ -34,7 +35,7 @@ static Circle compute_circumcircle(const Point2D& p0, const Point2D& p1, const P
 static bool point_in_circumcircle(const Circle& circ, const Point2D& p) {
     float dx = p.x - circ.center_x;
     float dy = p.y - circ.center_y;
-    return (dx * dx + dy * dy) < circ.radius_sq + 1e-5f; 
+    return (dx * dx + dy * dy) < circ.radius_sq - 1e-5f; 
 }
 
 // Point-in-polygon test (Ray-Casting algorithm)
@@ -61,9 +62,13 @@ static float point_line_distance(const Point2D& p, const Point2D& a, const Point
 // Main Algorithm: Bowyer-Watson Delaunay Triangulation
 // ============================================================================
 
-bool triangulate_delaunay(const std::vector<Point2D>& points, std::vector<Triangle>& triangles) {
+bool triangulate_delaunay(const std::vector<Point2D>& points, std::vector<Triangle>& triangles, std::string& error_message) {
     triangles.clear();
-    if (points.size() < 3) return false;
+    error_message.clear();
+    if (points.size() < 3) {
+        error_message = "invalid input: need at least 3 points";
+        return false;
+    }
     
     float min_x = points[0].x, max_x = points[0].x;
     float min_y = points[0].y, max_y = points[0].y;
@@ -94,6 +99,10 @@ bool triangulate_delaunay(const std::vector<Point2D>& points, std::vector<Triang
         for (const auto& tri : mesh) {
             Circle circ = compute_circumcircle(all_points[tri.p0], all_points[tri.p1], all_points[tri.p2]);
             if (point_in_circumcircle(circ, all_points[i])) bad_triangles.push_back(tri);
+        }
+        if (bad_triangles.empty()) {
+            error_message = "point " + std::to_string(i) + " (" + std::to_string(points[i].x) + ", " + std::to_string(points[i].y) + ") did not fall inside any existing circumcircle";
+            return false;
         }
         
         std::vector<Edge> polygon;
@@ -129,7 +138,11 @@ bool triangulate_delaunay(const std::vector<Point2D>& points, std::vector<Triang
             triangles.push_back(tri);
         }
     }
-    return !triangles.empty();
+    if (triangles.empty()) {
+        error_message = "triangulation completed but produced no valid triangles";
+        return false;
+    }
+    return true;
 }
 
 // ============================================================================
@@ -284,7 +297,12 @@ bool generate_mesh_from_image(const uint8_t* image_data, int width, int height, 
         }
     }
     
-    if (!triangulate_delaunay(points, triangles)) return false;
+    {
+        std::string inner_error;
+        if (!triangulate_delaunay(points, triangles, inner_error)) {
+            return false;
+        }
+    }
 
     // CHANGE 4: Boundary clipping (Discard triangles outside the traced contour)
     std::vector<Triangle> clipped_triangles;

@@ -1,3 +1,10 @@
-[gd_scene format=3 uid="uid://corwnauckcns6"]
+[gd_scene load_steps=2 format=3 uid="uid://corwnauckcns6"]
+
+[ext_resource type="Script" uid="uid://bl6aohw4i3owp" path="res://scenes/mesh_potato_node.gd" id="1_6e84v"]
 
 [node name="Node2D" type="Node2D"]
+
+[node name="MeshPotatoNode" type="MeshPotatoNode" parent="."]
+script = ExtResource("1_6e84v")
+
+[node name="MeshInstance2D" type="MeshInstance2D" parent="MeshPotatoNode"]
