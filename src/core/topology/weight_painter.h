@@ -1,6 +1,7 @@
 #pragma once
 
-namespace topology {
+namespace topology
+{
 
 // Brush-based weight painting utilities for editing deformer influence.
 
