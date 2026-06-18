@@ -31,8 +31,13 @@ private:
 	KeyframeDeltaPool core_deltas;
 
 	//gridpool that contains points information
-	WarpGridPool *core_wraps = nullptr;
+	WarpGridPool *core_warps = nullptr;
 	uint32_t warp_count = 0;
+	int warp_columns = 0;
+	int warp_rows = 0;
+	float warp_cell_width = 0.0f;
+	float warp_cell_height = 0.0f;
+	Vector2 warp_offset = Vector2();
 
 	// render cache
 	PackedVector2Array godot_vertices;

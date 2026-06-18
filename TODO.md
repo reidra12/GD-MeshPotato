@@ -1,14 +1,14 @@
 Optimized tool selection## TODO for turning this prototype into a mesh editor
 
 ### 1. Stabilize the current Godot integration
-- [ ] Store warp grid metadata in `MeshPotatoNode` (`columns`, `rows`, `cell_width`, `cell_height`, `offset`)
-- [ ] Make `initialize_warp_grid()` fully safe:
+- [x] Store warp grid metadata in `MeshPotatoNode` (`columns`, `rows`, `cell_width`, `cell_height`, `offset`)
+- [x] Make `initialize_warp_grid()` fully safe:
   - allocate / free all warp arrays
   - initialize `vertex_bindings`
   - set `total_bound_vertices`
-- [ ] Fix `set_warp_control_point()` to use stored grid dimensions instead of hard-coded `2`
-- [ ] Harden `update_warp_deformation()` with null / binding checks
-- [ ] Add safe destructor cleanup for all native allocations
+- [x] Fix `set_warp_control_point()` to use stored grid dimensions instead of hard-coded `2`
+- [x] Harden `update_warp_deformation()` with null / binding checks
+- [x] Add safe destructor cleanup for all native allocations
 
 ### 2. Complete the mesh deformation path
 - [ ] Ensure `generate_topology()` + `initialize_deformation_state()` works for arbitrary point sets

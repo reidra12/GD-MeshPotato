@@ -51,8 +51,13 @@ MeshPotatoNode::MeshPotatoNode()
 	core_deltas.delta_x = nullptr;
 	core_deltas.delta_y = nullptr;
 
-	core_wraps = nullptr;
+	core_warps = nullptr;
 	warp_count = 0;
+	warp_columns = 0;
+	warp_rows = 0;
+	warp_cell_width = 0.0f;
+	warp_cell_height = 0.0f;
+	warp_offset = Vector2();
 }
 
 MeshPotatoNode::~MeshPotatoNode()
@@ -62,24 +67,25 @@ MeshPotatoNode::~MeshPotatoNode()
 	delete[] core_mesh.base_y;
 	delete[] core_mesh.curr_x;
 	delete[] core_mesh.curr_y;
+	delete[] core_solver.global_keyframe_coordinates;
 	delete[] core_solver.global_keyframe_weights;
 	delete[] core_deltas.delta_x;
 	delete[] core_deltas.delta_y;
 
-	if (core_wraps != nullptr)
+	if (core_warps != nullptr)
 	{
 		// Deep cleanup of the warp grid array and its internal buffers
 		for (uint32_t w = 0; w < warp_count; ++w)
 		{
-			delete[] core_wraps[w].control_x_base;
-			delete[] core_wraps[w].control_y_base;
-			delete[] core_wraps[w].control_x;
-			delete[] core_wraps[w].control_y;
-			delete[] core_wraps[w].vertex_bindings;
-			free_warp_transformed_buffers(&core_wraps[w], 1);
+			delete[] core_warps[w].control_x_base;
+			delete[] core_warps[w].control_y_base;
+			delete[] core_warps[w].control_x;
+			delete[] core_warps[w].control_y;
+			delete[] core_warps[w].vertex_bindings;
+			free_warp_transformed_buffers(&core_warps[w], 1);
 		}
-		delete[] core_wraps;
-		core_wraps = nullptr;
+		delete[] core_warps;
+		core_warps = nullptr;
 		warp_count = 0;
 	}
 }
@@ -219,42 +225,62 @@ void MeshPotatoNode::initialize_deformation_state()
 	}
 
 	// Setup a default solver state with a single active keyframe (100% weight)
-	core_solver.active_edit_keyframe = 1;
+	core_solver.total_keyframes = 1;
+	core_solver.active_edit_keyframe = 0;
 	core_solver.global_keyframe_weights = new float[1];
 	core_solver.global_keyframe_weights[0] = 1.0f;
 
 	// Allocate memory for the vertex deltas (morph targets)
+	core_deltas.total_keyframes = 1;
 	core_deltas.vertex_count = core_mesh.vertex_count;
 	core_deltas.delta_x = new float[core_deltas.vertex_count];
 	core_deltas.delta_y = new float[core_deltas.vertex_count];
+	for (uint32_t i = 0; i < core_deltas.vertex_count; ++i)
+	{
+		core_deltas.delta_x[i] = 0.0f;
+		core_deltas.delta_y[i] = 0.0f;
+	}
 }
 
 void MeshPotatoNode::initialize_warp_grid(int columns, int rows, float cell_width, float cell_height, Vector2 offset)
 {
 	// Create the warp grid used for mesh deformation.
 	// Warp Setup: Create a grid of control points that will deform the mesh
-	if (core_wraps != nullptr)
+	if (columns < 2 || rows < 2 || cell_width <= 0.0f || cell_height <= 0.0f)
+	{
+		return;
+	}
+
+	if (core_warps != nullptr)
 	{
 		// Free any previously allocated warp grid data before replacing it.
 		for (uint32_t w = 0; w < warp_count; ++w)
 		{
-			delete[] core_wraps[w].control_x_base;
-			delete[] core_wraps[w].control_y_base;
-			delete[] core_wraps[w].control_x;
-			delete[] core_wraps[w].control_y;
-			delete[] core_wraps[w].vertex_bindings;
-			free_warp_transformed_buffers(&core_wraps[w], 1);
+			delete[] core_warps[w].control_x_base;
+			delete[] core_warps[w].control_y_base;
+			delete[] core_warps[w].control_x;
+			delete[] core_warps[w].control_y;
+			delete[] core_warps[w].control_point_bindings;
+			delete[] core_warps[w].vertex_bindings;
+			free_warp_transformed_buffers(&core_warps[w], 1);
 		}
-		delete[] core_wraps;
-		core_wraps = nullptr;
+		delete[] core_warps;
+		core_warps = nullptr;
 		warp_count = 0;
 	}
 
+	// Store grid metadata for later access
+	warp_columns = columns;
+	warp_rows = rows;
+	warp_cell_width = cell_width;
+	warp_cell_height = cell_height;
+	warp_offset = offset;
+
 	// Allocate the warp grid pool
 	warp_count = 1;
-	core_wraps = new WarpGridPool[warp_count];
+	core_warps = new WarpGridPool[warp_count];
 
-	WarpGridPool &grid = core_wraps[0];
+	WarpGridPool &grid = core_warps[0];
 	grid.total_grid_points = columns * rows;
 	grid.total_bound_vertices = 0;
 	grid.parent_warp_index = -1;
@@ -266,8 +292,8 @@ void MeshPotatoNode::initialize_warp_grid(int columns, int rows, float cell_widt
 	// Allocate raw memory for the control point handles (base and active)
 	grid.control_x_base = new float[grid.total_grid_points];
 	grid.control_y_base = new float[grid.total_grid_points];
-	grid.control_x = new float[grid.total_grid_points];
-	grid.control_y = new float[grid.total_grid_points];
+	grid.control_x = grid.control_x_base;
+	grid.control_y = grid.control_y_base;
 
 	// Initialize control point positions in a regular grid pattern
 	for (int r = 0; r < rows; ++r)
@@ -286,7 +312,7 @@ void MeshPotatoNode::initialize_warp_grid(int columns, int rows, float cell_widt
 	}
 
 	// Binding: Calculate which grid cell each mesh vertex belongs to and its bilinear weights (u, v)
-	if (core_mesh.vertex_count > 0)
+	if (core_mesh.vertex_count > 0 && core_mesh.base_x != nullptr && core_mesh.base_y != nullptr)
 	{
 		grid.total_bound_vertices = core_mesh.vertex_count;
 		grid.vertex_bindings = new WarpGridVertexBinding[grid.total_bound_vertices];
@@ -351,40 +377,99 @@ void MeshPotatoNode::set_warp_control_point(int col, int row, Vector2 target_pos
 {
 	// Move one control point in the warp grid.
 	// Interaction: Move a specific control point in the warp grid
-	if (core_wraps == nullptr || warp_count == 0)
+	if (core_warps == nullptr || warp_count == 0)
 		return;
 
-	int columns = 2;
-	int idx = row * columns + col;
+	if (warp_columns < 2 || warp_rows < 2)
+		return;
 
-	if (idx < 0 || static_cast<uint32_t>(idx) >= core_wraps[0].total_grid_points)
+	if (col < 0 || col >= warp_columns || row < 0 || row >= warp_rows)
+		return;
+
+	int idx = row * warp_columns + col;
+
+	if (static_cast<uint32_t>(idx) >= core_warps[0].total_grid_points)
 	{
 		return;
 	}
 
-	core_wraps[0].control_x[idx] = target_pos.x;
-	core_wraps[0].control_y[idx] = target_pos.y;
+	if (core_warps[0].control_x == nullptr || core_warps[0].control_y == nullptr)
+	{
+		return;
+	}
+
+	core_warps[0].control_x[idx] = target_pos.x;
+	core_warps[0].control_y[idx] = target_pos.y;
 }
 
 void MeshPotatoNode::update_warp_deformation()
 {
 	// Apply warp deformation and refresh the mesh.
 	// Pipeline: Execute the warp deformation and update the visual mesh
-	if (!godot_mesh.is_valid() || core_mesh.vertex_count == 0 || core_wraps == nullptr || warp_count == 0)
+	if (!godot_mesh.is_valid() || core_mesh.vertex_count == 0 || core_warps == nullptr || warp_count == 0)
 	{
 		return;
 	}
 
-	if (core_wraps[0].vertex_bindings == nullptr || core_wraps[0].total_bound_vertices != core_mesh.vertex_count)
+	WarpGridPool &grid = core_warps[0];
+	if (grid.vertex_bindings == nullptr || grid.total_bound_vertices != core_mesh.vertex_count)
+	{
+		return;
+	}
+
+	if (grid.control_x == nullptr || grid.control_y == nullptr || grid.total_grid_points == 0)
 	{
 		return;
 	}
 
 	// Resolve any parent-child warp hierarchy first
-	resolve_warp_grid_hierarchy(core_wraps, warp_count);
+	resolve_warp_grid_hierarchy(core_warps, warp_count);
 
 	// Apply the warp to the mesh
-	evaluate_warp_grid_forward(&core_mesh, &core_wraps[0]);
+	evaluate_warp_grid_forward(&core_mesh, &core_warps[0]);
+
+	// Push the updated vertex positions into the Godot mesh
+	update_deformation();
+}
+
+void MeshPotatoNode::set_warp_control_point(int col, int row, Vector2 target_pos)
+{
+	// Move one control point in the warp grid.
+	// Interaction: Move a specific control point in the warp grid
+	if (core_warps == nullptr || warp_count == 0)
+		return;
+
+	int columns = 2;
+	int idx = row * columns + col;
+
+	if (idx < 0 || static_cast<uint32_t>(idx) >= core_warps[0].total_grid_points)
+	{
+		return;
+	}
+
+	core_warps[0].control_x[idx] = target_pos.x;
+	core_warps[0].control_y[idx] = target_pos.y;
+}
+
+void MeshPotatoNode::update_warp_deformation()
+{
+	// Apply warp deformation and refresh the mesh.
+	// Pipeline: Execute the warp deformation and update the visual mesh
+	if (!godot_mesh.is_valid() || core_mesh.vertex_count == 0 || core_warps == nullptr || warp_count == 0)
+	{
+		return;
+	}
+
+	if (core_warps[0].vertex_bindings == nullptr || core_warps[0].total_bound_vertices != core_mesh.vertex_count)
+	{
+		return;
+	}
+
+	// Resolve any parent-child warp hierarchy first
+	resolve_warp_grid_hierarchy(core_warps, warp_count);
+
+	// Apply the warp to the mesh
+	evaluate_warp_grid_forward(&core_mesh, &core_warps[0]);
 
 	// Push the updated vertex positions into the Godot mesh
 	update_deformation();
