@@ -1,4 +1,6 @@
-Optimized tool selection## TODO for turning this prototype into a mesh editor
+Optimized tool selection 
+
+## TODO for turning this prototype into a mesh editor
 
 ### 1. Stabilize the current Godot integration
 - [x] Store warp grid metadata in `MeshPotatoNode` (`columns`, `rows`, `cell_width`, `cell_height`, `offset`)
@@ -11,23 +13,23 @@ Optimized tool selection## TODO for turning this prototype into a mesh editor
 - [x] Add safe destructor cleanup for all native allocations
 
 ### 2. Complete the mesh deformation path
-- [ ] Ensure `generate_topology()` + `initialize_deformation_state()` works for arbitrary point sets
-- [ ] Ensure `set_render_mesh()` and `update_deformation()` correctly update the `ArrayMesh`
-- [ ] Verify `resolve_warp_grid_hierarchy()` + `evaluate_warp_grid_forward()` are actually used
-- [ ] Add a small fallback path if warp bindings are missing so Godot does not crash
+- [x] Ensure `generate_topology()` + `initialize_deformation_state()` works for arbitrary point sets
+- [x] Ensure `set_render_mesh()` and `update_deformation()` correctly update the `ArrayMesh`
+- [x] Verify `resolve_warp_grid_hierarchy()` + `evaluate_warp_grid_forward()` are actually used
+- [x] Add a small fallback path if warp bindings are missing so Godot does not crash
 
 ### 3. Add runtime editing in Godot
-- [ ] Extend `MeshPotatoNode` with editor-friendly methods:
+- [x] Extend `MeshPotatoNode` with editor-friendly methods:
   - `select_vertex(index)`
   - `move_vertex(index, Vector2)`
   - `select_warp_handle(col, row)`
   - `move_warp_handle(col, row, Vector2)`
-- [ ] Improve mesh_potato_node.gd to draw:
+- [x] Improve mesh_potato_node.gd to draw:
   - mesh vertices
   - warp control handles
   - selection/highlight state
-- [ ] Add drag interaction in `_input` / `_unhandled_input`
-- [ ] Support switching modes: vertex edit vs warp edit
+- [x] Add drag interaction in `_input` / `_unhandled_input`
+- [x] Support switching modes: vertex edit vs warp edit
 
 ### 4. Add mesh editing features
 - [ ] Support non-hard-coded point input, not just the 5-point demo

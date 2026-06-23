@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3 uid="uid://coajp3yt3t5i6"]
+
+[ext_resource type="Script" path="res://scenes/test_deformation_path.gd" id="script_1"]
+
+[node name="TestDeformationPath" type="MeshPotatoNode"]
+script = ExtResource("script_1")
+
+[node name="MeshInstance2D" type="MeshInstance2D" parent="."]
+position = Vector2(0, 0)

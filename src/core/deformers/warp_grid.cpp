@@ -1,5 +1,6 @@
 #include "warp_grid.h"
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <new>
 #include <queue>
@@ -184,12 +185,22 @@ void evaluate_warp_grid_forward(MeshVertexPool *mesh, const WarpGridPool *warp)
 {
 	assert(mesh != nullptr);
 	assert(warp != nullptr);
-	assert(warp->control_x != nullptr);
-	assert(warp->control_y != nullptr);
+
+	if (mesh->vertex_count == 0)
+		return;
+	if (warp->control_x == nullptr || warp->control_y == nullptr)
+		return;
+	if (warp->vertex_bindings == nullptr)
+		return;
+	if (mesh->base_x == nullptr || mesh->base_y == nullptr || mesh->curr_x == nullptr || mesh->curr_y == nullptr)
+		return;
 
 	uint32_t vertex_count = mesh->vertex_count;
 	for (uint32_t i = 0; i < vertex_count; ++i)
 	{
+		if (i >= warp->total_bound_vertices)
+			break;
+
 		// Get the binding that tells us which 4 grid points influence this vertex
 		const WarpGridVertexBinding &binding = warp->vertex_bindings[i];
 
@@ -270,13 +281,14 @@ void propagate_inverse_to_parent(WarpGridPool *warps, uint32_t warp_count, uint3
 			cur_x,
 			cur_y);
 
-	// Calculate the difference between where it is and where we want it to be
+	// Calculate the difference between where it is and where we want it to be.
+	// A small delta is treated as convergence and prevents repeated updates.
 	float dx = target_x - cur_x;
 	float dy = target_y - cur_y;
-	if (dx == 0.0f && dy == 0.0f)
+	if (std::abs(dx) < 0.001f && std::abs(dy) < 0.001f)
 		return;
 
-	// Calculate weights: points closer to the child point get more of the movement
+	// Calculate weights: points closer to the child point get more of the movement.
 	float u = binding.u_weight;
 	float v = binding.v_weight;
 	float w00 = (1.0f - u) * (1.0f - v);
@@ -287,37 +299,20 @@ void propagate_inverse_to_parent(WarpGridPool *warps, uint32_t warp_count, uint3
 	uint32_t idxs[4] = { binding.control_indices[0], binding.control_indices[1], binding.control_indices[2], binding.control_indices[3] };
 	float wts[4] = { w00, w10, w01, w11 };
 
-	// If the parent is also a child of something else, keep going up the chain
-	if (parent.parent_warp_index >= 0)
+	// Apply the displacement directly to the immediate parent controls.
+	// This avoids recursive propagation that can loop indefinitely across nested grids.
+	for (int k = 0; k < 4; ++k)
 	{
-		for (int k = 0; k < 4; ++k)
-		{
-			uint32_t pctrl = idxs[k];
-			float ddx = wts[k] * dx;
-			float ddy = wts[k] * dy;
-			float cur_px = parent.control_x_base ? parent.control_x_base[pctrl] : 0.0f;
-			float cur_py = parent.control_y_base ? parent.control_y_base[pctrl] : 0.0f;
+		uint32_t pctrl = idxs[k];
+		if (pctrl >= parent.total_grid_points)
+			continue;
 
-			// Recursive call
-			propagate_inverse_to_parent(warps, warp_count, pidx, pctrl, cur_px + ddx, cur_py + ddy);
-		}
+		parent.transformed_control_x[pctrl] += wts[k] * dx;
+		parent.transformed_control_y[pctrl] += wts[k] * dy;
 	}
 
-	else
-	{
-		// Root parent: apply the movement directly to its control points
-		parent.transformed_control_x[idxs[0]] += wts[0] * dx;
-		parent.transformed_control_y[idxs[0]] += wts[0] * dy;
-		parent.transformed_control_x[idxs[1]] += wts[1] * dx;
-		parent.transformed_control_y[idxs[1]] += wts[1] * dy;
-		parent.transformed_control_x[idxs[2]] += wts[2] * dx;
-		parent.transformed_control_y[idxs[2]] += wts[2] * dy;
-		parent.transformed_control_x[idxs[3]] += wts[3] * dx;
-		parent.transformed_control_y[idxs[3]] += wts[3] * dy;
-
-		parent.control_x = parent.transformed_control_x;
-		parent.control_y = parent.transformed_control_y;
-	}
+	parent.control_x = parent.transformed_control_x;
+	parent.control_y = parent.transformed_control_y;
 }
 
 // Implementation details are documented in the header.

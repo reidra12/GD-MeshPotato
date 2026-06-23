@@ -21,7 +21,7 @@ class MeshPotatoNode : public Node2D
 
 private:
 	// We hold your raw C++ data types directly inside the Godot Node
-	// topolkogy data and static mesh
+	// topology data and static mesh
 	std::vector<topology::Point2D> core_points;
 	std::vector<topology::Triangle> core_triangles;
 
@@ -42,6 +42,11 @@ private:
 	// render cache
 	PackedVector2Array godot_vertices;
 	Ref<ArrayMesh> godot_mesh;
+
+	// simple edit state for runtime interaction
+	int selected_vertex_index = -1;
+	int selected_warp_col = -1;
+	int selected_warp_row = -1;
 
 protected:
 	// This tells Godot which functions to expose to GDScript
@@ -77,6 +82,18 @@ public:
 
 	/** Move one warp grid control point to the target position. */
 	void set_warp_control_point(int col, int row, Vector2 target_pos);
+
+	/** Select a mesh vertex for editing. */
+	void select_vertex(int index);
+
+	/** Move an existing mesh vertex to the target position. */
+	void move_vertex(int index, Vector2 target_pos);
+
+	/** Select a warp-grid handle for editing. */
+	void select_warp_handle(int col, int row);
+
+	/** Move a warp-grid handle to the target position. */
+	void move_warp_handle(int col, int row, Vector2 target_pos);
 
 	/** Evaluate warp deformation and update the visual mesh accordingly. */
 	void update_warp_deformation();
