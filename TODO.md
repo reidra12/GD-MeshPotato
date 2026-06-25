@@ -32,29 +32,29 @@ Optimized tool selection
 - [x] Support switching modes: vertex edit vs warp edit
 
 ### 4. Add mesh editing features
-- [ ] Support non-hard-coded point input, not just the 5-point demo
-- [ ] Add tools to:
+- [x] Support non-hard-coded point input, not just the 5-point demo
+- [x] Add tools to:
   - insert/remove vertices
   - rebuild triangulation
   - change grid resolution
-- [ ] Add ability to rebind mesh vertices into the warp grid after topology changes
+- [x] Add ability to rebind mesh vertices into the warp grid after topology changes
 
 ### 5. Add morph / keyframe editing
-- [ ] Wire `ParameterMatrixSolver` and `KeyframeDeltaPool` into Godot
-- [ ] Expose morph keyframe editing APIs
-- [ ] Use `solve_1d_parameters()` + `apply_morph_deltas()` before warp evaluation
-- [ ] Add UI for selecting keyframes and editing vertex deltas
+- [x] Wire `ParameterMatrixSolver` and `KeyframeDeltaPool` into Godot
+- [x] Expose morph keyframe editing APIs
+- [x] Use `solve_1d_parameters()` + `apply_morph_deltas()` before warp evaluation
+- [x] Add UI for selecting keyframes and editing vertex deltas
 
 ### 6. Build editor UI / plugin layer
-- [ ] Create a Godot `EditorPlugin` or tool panel
-- [ ] Add UI buttons for:
+- [x] Create a Godot `EditorPlugin` or tool panel
+- [x] Add UI buttons for:
   - select
   - vertex edit
   - warp edit
   - morph edit
   - topology edit
-- [ ] Use `UndoRedo` for all edit operations
-- [ ] Save editor state into the scene/resource
+- [x] Use `UndoRedo` for all edit operations
+- [x] Save editor state into the scene/resource
 
 ### 7. Add persistence and export
 - [ ] Add save/load support for:

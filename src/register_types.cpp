@@ -1,9 +1,10 @@
 #include "register_types.h"
-// ADD THIS INCLUDE:
 #include "mesh_potato_node.h"
 #include <gdextension_interface.h>
+#include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 using namespace godot;
 
@@ -13,7 +14,8 @@ void initialize_gdextension_types(ModuleInitializationLevel p_level)
 	{
 		return;
 	}
-	GDREGISTER_CLASS(MeshPotatoNode);
+	ClassDB::register_class<MeshPotatoNode>();
+	UtilityFunctions::print("MeshPotatoNode registered from GDExtension");
 }
 
 void uninitialize_gdextension_types(ModuleInitializationLevel p_level)

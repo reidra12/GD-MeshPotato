@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="godot cpp template"
-run/main_scene="uid://corwnauckcns6"
+run/main_scene="uid://dhl2o4h0nao3p"
 config/features=PackedStringArray("4.5", "Forward Plus")
 config/icon="res://icon.svg"
 

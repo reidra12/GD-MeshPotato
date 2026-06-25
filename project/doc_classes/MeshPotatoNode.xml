@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="MeshPotatoNode" inherits="Node2D" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		A 2D mesh deformation node for runtime topology and warp editing.
+	</brief_description>
+	<description>
+		MeshPotatoNode is a GDExtension-backed 2D node that builds triangle meshes from point sets, applies deformation state, and supports warp-grid editing for interactive mesh prototyping.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="generate_topology" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="points" type="PackedVector2Array" />
+			<description>Builds a triangulation from the supplied point list.</description>
+		</method>
+		<method name="set_topology_points">
+			<return type="bool" />
+			<param index="0" name="points" type="PackedVector2Array" />
+			<description>Replaces the current points, rebuilds the topology, and refreshes the mesh.</description>
+		</method>
+		<method name="insert_vertex">
+			<return type="bool" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="point" type="Vector2" />
+			<description>Inserts a vertex and rebuilds the mesh.</description>
+		</method>
+		<method name="remove_vertex">
+			<return type="bool" />
+			<param index="0" name="index" type="int" />
+			<description>Removes a vertex and rebuilds the mesh.</description>
+		</method>
+		<method name="rebuild_topology">
+			<return type="void" />
+			<description>Rebuilds the topology from the current point collection.</description>
+		</method>
+		<method name="get_triangles">
+			<return type="PackedInt32Array" />
+			<description>Returns the current triangle indices.</description>
+		</method>
+		<method name="set_render_mesh">
+			<return type="void" />
+			<param index="0" name="mesh" type="ArrayMesh" />
+			<description>Assigns the ArrayMesh resource that receives deformation updates.</description>
+		</method>
+		<method name="initialize_deformation_state">
+			<return type="void" />
+			<description>Initializes deformation buffers for the current topology.</description>
+		</method>
+		<method name="initialize_warp_grid">
+			<return type="void" />
+			<param index="0" name="columns" type="int" />
+			<param index="1" name="rows" type="int" />
+			<param index="2" name="cell_width" type="float" />
+			<param index="3" name="cell_height" type="float" />
+			<param index="4" name="offset" type="Vector2" />
+			<description>Creates and binds a warp grid to the current mesh.</description>
+		</method>
+		<method name="set_warp_control_point">
+			<return type="void" />
+			<param index="0" name="col" type="int" />
+			<param index="1" name="row" type="int" />
+			<param index="2" name="target_pos" type="Vector2" />
+			<description>Moves one warp-grid control point.</description>
+		</method>
+		<method name="move_vertex">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="target_pos" type="Vector2" />
+			<description>Moves a vertex and updates the mesh.</description>
+		</method>
+		<method name="move_warp_handle">
+			<return type="void" />
+			<param index="0" name="col" type="int" />
+			<param index="1" name="row" type="int" />
+			<param index="2" name="target_pos" type="Vector2" />
+			<description>Moves a warp handle and updates deformation.</description>
+		</method>
+	</methods>
+</class>

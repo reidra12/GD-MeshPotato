@@ -197,10 +197,19 @@ public:
 			float norm_y = (base_pts[i].y - min_y) / (max_y - min_y);
 			float f_c = norm_x * static_cast<float>(cols - 1);
 			float f_r = norm_y * static_cast<float>(rows - 1);
-			int cell_c = std::clamp(static_cast<int>(f_c), 0, cols - 2);
-			int cell_r = std::clamp(static_cast<int>(f_r), 0, rows - 2);
+			int cell_c = clamp_to_range(static_cast<int>(f_c), 0, cols - 2);
+			int cell_r = clamp_to_range(static_cast<int>(f_r), 0, rows - 2);
 			bindings[i] = { cell_c, cell_r, f_c - cell_c, f_r - cell_r };
 		}
+	}
+
+	static int clamp_to_range(int value, int lo, int hi)
+	{
+		if (value < lo)
+			return lo;
+		if (value > hi)
+			return hi;
+		return value;
 	}
 
 	// Updates the mesh vertex positions based on the current state of the grid handles

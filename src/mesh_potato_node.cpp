@@ -3,6 +3,8 @@
 #include "mesh_potato_node.h"
 #include <cstring>
 #include "core/deformers/warp_grid.h"
+#include "core/interpolator.h"
+#include "core/morph.h"
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -79,6 +81,10 @@ void MeshPotatoNode::_bind_methods()
 {
     // Expose Topology Generation
     ClassDB::bind_method(D_METHOD("generate_topology", "points"), &MeshPotatoNode::generate_topology);
+    ClassDB::bind_method(D_METHOD("set_topology_points", "points"), &MeshPotatoNode::set_topology_points);
+    ClassDB::bind_method(D_METHOD("insert_vertex", "index", "point"), &MeshPotatoNode::insert_vertex);
+    ClassDB::bind_method(D_METHOD("remove_vertex", "index"), &MeshPotatoNode::remove_vertex);
+    ClassDB::bind_method(D_METHOD("rebuild_topology"), &MeshPotatoNode::rebuild_topology);
     ClassDB::bind_method(D_METHOD("get_triangles"), &MeshPotatoNode::get_triangles);
 
     // Expose Deformation API
@@ -86,6 +92,18 @@ void MeshPotatoNode::_bind_methods()
     ClassDB::bind_method(D_METHOD("update_deformation"), &MeshPotatoNode::update_deformation);
     ClassDB::bind_method(D_METHOD("update_editor_vertex", "keyframe_idx", "vertex_idx", "editor_pos"), &MeshPotatoNode::update_editor_vertex);
     ClassDB::bind_method(D_METHOD("initialize_deformation_state"), &MeshPotatoNode::initialize_deformation_state);
+    ClassDB::bind_method(D_METHOD("initialize_morph_state"), &MeshPotatoNode::initialize_morph_state);
+    ClassDB::bind_method(D_METHOD("update_morph_deformation", "input_value"), &MeshPotatoNode::update_morph_deformation);
+    ClassDB::bind_method(D_METHOD("set_keyframe_vertex_delta", "keyframe_idx", "vertex_idx", "delta"), &MeshPotatoNode::set_keyframe_vertex_delta);
+    ClassDB::bind_method(D_METHOD("get_keyframe_vertex_delta", "keyframe_idx", "vertex_idx"), &MeshPotatoNode::get_keyframe_vertex_delta);
+
+    // Expose Bone Rig API
+    ClassDB::bind_method(D_METHOD("initialize_bone_rig"), &MeshPotatoNode::initialize_bone_rig);
+    ClassDB::bind_method(D_METHOD("add_bone", "parent_bone_index", "position", "rotation", "scale"), &MeshPotatoNode::add_bone);
+    ClassDB::bind_method(D_METHOD("set_bone_transform", "bone_idx", "position", "rotation", "scale"), &MeshPotatoNode::set_bone_transform);
+    ClassDB::bind_method(D_METHOD("set_vertex_bone_weight", "vertex_idx", "bone_idx", "weight"), &MeshPotatoNode::set_vertex_bone_weight);
+    ClassDB::bind_method(D_METHOD("clear_bone_weights", "vertex_idx"), &MeshPotatoNode::clear_bone_weights);
+    ClassDB::bind_method(D_METHOD("apply_bone_skinning"), &MeshPotatoNode::apply_bone_skinning);
 
     // Expose Warp Grid API
     ClassDB::bind_method(D_METHOD("initialize_warp_grid", "columns", "rows", "cell_width", "cell_height", "offset"), &MeshPotatoNode::initialize_warp_grid);
@@ -187,6 +205,201 @@ bool MeshPotatoNode::generate_topology(const PackedVector2Array &p_points)
     }
 
     return success;
+}
+
+bool MeshPotatoNode::set_topology_points(const PackedVector2Array &p_points)
+{
+    bool success = generate_topology(p_points);
+    if (!success)
+    {
+        return false;
+    }
+
+    initialize_deformation_state();
+    rebuild_render_mesh();
+    rebind_warp_grid_vertices();
+    update_deformation();
+
+    selected_vertex_index = -1;
+    selected_warp_col = -1;
+    selected_warp_row = -1;
+    return true;
+}
+
+bool MeshPotatoNode::insert_vertex(int index, Vector2 point)
+{
+    if (core_points.empty())
+    {
+        PackedVector2Array points;
+        points.append(point + Vector2(-20.0f, -20.0f));
+        points.append(point + Vector2(20.0f, -20.0f));
+        points.append(point + Vector2(0.0f, 25.0f));
+        return set_topology_points(points);
+    }
+
+    int insert_index = index;
+    if (insert_index < 0 || insert_index > int(core_points.size()))
+    {
+        insert_index = int(core_points.size());
+    }
+
+    core_points.insert(core_points.begin() + insert_index, {point.x, point.y});
+    PackedVector2Array points;
+    points.resize(int(core_points.size()));
+    for (size_t i = 0; i < core_points.size(); ++i)
+    {
+        points.set(int(i), Vector2(core_points[i].x, core_points[i].y));
+    }
+
+    return set_topology_points(points);
+}
+
+bool MeshPotatoNode::remove_vertex(int index)
+{
+    if (index < 0 || index >= int(core_points.size()) || int(core_points.size()) <= 3)
+    {
+        return false;
+    }
+
+    core_points.erase(core_points.begin() + index);
+    PackedVector2Array points;
+    points.resize(int(core_points.size()));
+    for (size_t i = 0; i < core_points.size(); ++i)
+    {
+        points.set(int(i), Vector2(core_points[i].x, core_points[i].y));
+    }
+
+    return set_topology_points(points);
+}
+
+void MeshPotatoNode::rebuild_topology()
+{
+    if (core_points.empty())
+    {
+        return;
+    }
+
+    PackedVector2Array points;
+    points.resize(int(core_points.size()));
+    for (size_t i = 0; i < core_points.size(); ++i)
+    {
+        points.set(int(i), Vector2(core_points[i].x, core_points[i].y));
+    }
+
+    set_topology_points(points);
+}
+
+void MeshPotatoNode::rebuild_render_mesh()
+{
+    if (!godot_mesh.is_valid())
+    {
+        return;
+    }
+
+    Array arrays;
+    arrays.resize(Mesh::ARRAY_MAX);
+
+    PackedVector2Array vertices;
+    vertices.resize(int(core_points.size()));
+    for (size_t i = 0; i < core_points.size(); ++i)
+    {
+        float x = (core_mesh.vertex_count > 0 && core_mesh.curr_x != nullptr && i < core_mesh.vertex_count)
+            ? core_mesh.curr_x[i]
+            : core_points[i].x;
+        float y = (core_mesh.vertex_count > 0 && core_mesh.curr_y != nullptr && i < core_mesh.vertex_count)
+            ? core_mesh.curr_y[i]
+            : core_points[i].y;
+        vertices.set(int(i), Vector2(x, y));
+    }
+
+    PackedInt32Array indices = get_triangles();
+    PackedVector2Array uvs;
+    uvs.resize(int(core_points.size()));
+    for (size_t i = 0; i < core_points.size(); ++i)
+    {
+        const float u = core_points.empty() ? 0.0f : (core_points[i].x / 200.0f);
+        const float v = core_points.empty() ? 0.0f : (core_points[i].y / 200.0f);
+        uvs.set(int(i), Vector2(u, v));
+    }
+
+    arrays[Mesh::ARRAY_VERTEX] = vertices;
+    arrays[Mesh::ARRAY_INDEX] = indices;
+    arrays[Mesh::ARRAY_TEX_UV] = uvs;
+
+    if (godot_mesh->get_surface_count() > 0)
+    {
+        godot_mesh->surface_remove(0);
+    }
+
+    godot_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+}
+
+void MeshPotatoNode::rebind_warp_grid_vertices()
+{
+    if (core_warps == nullptr || warp_count == 0)
+    {
+        return;
+    }
+
+    if (warp_columns < 2 || warp_rows < 2 || warp_cell_width <= 0.0f || warp_cell_height <= 0.0f)
+    {
+        return;
+    }
+
+    WarpGridPool &grid = core_warps[0];
+    delete[] grid.vertex_bindings;
+    grid.vertex_bindings = nullptr;
+    grid.total_bound_vertices = 0;
+
+    if (core_mesh.vertex_count == 0 || core_mesh.base_x == nullptr || core_mesh.base_y == nullptr)
+    {
+        return;
+    }
+
+    grid.total_bound_vertices = core_mesh.vertex_count;
+    grid.vertex_bindings = new WarpGridVertexBinding[grid.total_bound_vertices]();
+
+    for (uint32_t i = 0; i < grid.total_bound_vertices; ++i)
+    {
+        float vx = core_mesh.base_x[i];
+        float vy = core_mesh.base_y[i];
+
+        int local_col = 0;
+        int local_row = 0;
+        if (warp_columns > 1)
+        {
+            local_col = int((vx - warp_offset.x) / warp_cell_width);
+            if (local_col < 0) local_col = 0;
+            if (local_col >= warp_columns - 1) local_col = warp_columns - 2;
+        }
+        if (warp_rows > 1)
+        {
+            local_row = int((vy - warp_offset.y) / warp_cell_height);
+            if (local_row < 0) local_row = 0;
+            if (local_row >= warp_rows - 1) local_row = warp_rows - 2;
+        }
+
+        int idx00 = local_row * warp_columns + local_col;
+        int idx10 = idx00 + 1;
+        int idx01 = idx00 + warp_columns;
+        int idx11 = idx01 + 1;
+
+        float cell_x = warp_offset.x + local_col * warp_cell_width;
+        float cell_y = warp_offset.y + local_row * warp_cell_height;
+        float u = (warp_cell_width == 0.0f) ? 0.0f : (vx - cell_x) / warp_cell_width;
+        float v = (warp_cell_height == 0.0f) ? 0.0f : (vy - cell_y) / warp_cell_height;
+        if (u < 0.0f) u = 0.0f;
+        if (u > 1.0f) u = 1.0f;
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+
+        grid.vertex_bindings[i].control_indices[0] = idx00;
+        grid.vertex_bindings[i].control_indices[1] = idx10;
+        grid.vertex_bindings[i].control_indices[2] = idx01;
+        grid.vertex_bindings[i].control_indices[3] = idx11;
+        grid.vertex_bindings[i].u_weight = u;
+        grid.vertex_bindings[i].v_weight = v;
+    }
 }
 
 PackedInt32Array MeshPotatoNode::get_triangles() const
@@ -324,6 +537,187 @@ void MeshPotatoNode::initialize_deformation_state()
     }
 }
 
+void MeshPotatoNode::initialize_morph_state()
+{
+    if (core_mesh.vertex_count == 0)
+    {
+        return;
+    }
+
+    core_solver.total_parameters = 1;
+    core_solver.total_keyframes = 1;
+    core_solver.active_edit_keyframe = 0;
+    core_solver.global_keyframe_coordinates = new float[1];
+    core_solver.global_keyframe_coordinates[0] = 0.0f;
+    core_solver.global_keyframe_weights = new float[1];
+    core_solver.global_keyframe_weights[0] = 1.0f;
+
+    core_deltas.total_keyframes = 1;
+    core_deltas.vertex_count = core_mesh.vertex_count;
+    delete[] core_deltas.delta_x;
+    delete[] core_deltas.delta_y;
+    core_deltas.delta_x = new float[core_deltas.vertex_count];
+    core_deltas.delta_y = new float[core_deltas.vertex_count];
+    for (uint32_t i = 0; i < core_deltas.vertex_count; ++i)
+    {
+        core_deltas.delta_x[i] = 0.0f;
+        core_deltas.delta_y[i] = 0.0f;
+    }
+}
+
+void MeshPotatoNode::update_morph_deformation(float input_value)
+{
+    if (core_mesh.vertex_count == 0 || core_solver.global_keyframe_weights == nullptr || core_deltas.delta_x == nullptr || core_deltas.delta_y == nullptr)
+    {
+        return;
+    }
+
+    ParameterConfig config{};
+    config.min_value = 0.0f;
+    config.max_value = 1.0f;
+    config.keyframe_count = 1;
+    config.secondary_keyframe_count = 0;
+    config.global_weight_offset = 0;
+    config.coordinate_values_offset = 0;
+    config.coordinate_values_offset_y = 0;
+    config.input_values_offset = 0;
+    config.parameter_dim = 1;
+
+    float values[1] = { input_value };
+    solve_1d_parameters(&core_solver, &config, values);
+    reset_mesh_to_base(&core_mesh);
+    apply_morph_deltas(&core_mesh, &core_solver, &core_deltas);
+    update_deformation();
+}
+
+void MeshPotatoNode::set_keyframe_vertex_delta(int keyframe_idx, int vertex_idx, Vector2 delta)
+{
+    if (core_deltas.delta_x == nullptr || core_deltas.delta_y == nullptr || keyframe_idx != 0 || vertex_idx < 0 || vertex_idx >= int(core_mesh.vertex_count))
+    {
+        return;
+    }
+
+    const uint32_t offset = static_cast<uint32_t>(vertex_idx);
+    core_deltas.delta_x[offset] = delta.x;
+    core_deltas.delta_y[offset] = delta.y;
+    update_morph_deformation(0.0f);
+}
+
+Vector2 MeshPotatoNode::get_keyframe_vertex_delta(int keyframe_idx, int vertex_idx) const
+{
+    if (core_deltas.delta_x == nullptr || core_deltas.delta_y == nullptr || keyframe_idx != 0 || vertex_idx < 0 || vertex_idx >= int(core_mesh.vertex_count))
+    {
+        return Vector2();
+    }
+
+    return Vector2(core_deltas.delta_x[vertex_idx], core_deltas.delta_y[vertex_idx]);
+}
+
+void MeshPotatoNode::initialize_bone_rig()
+{
+    bone_transforms.clear();
+    vertex_bone_weights.clear();
+    bone_rig_enabled = false;
+
+    if (core_points.empty())
+    {
+        return;
+    }
+
+    bone_transforms.push_back({ -1, 0.0f, 0.0f, 0.0f, 1.0f });
+    vertex_bone_weights.resize(core_points.size(), std::vector<BoneWeight>(1));
+    for (size_t i = 0; i < vertex_bone_weights.size(); ++i)
+    {
+        vertex_bone_weights[i][0] = { 0, 1.0f };
+    }
+    bone_rig_enabled = true;
+}
+
+int MeshPotatoNode::add_bone(int parent_bone_index, Vector2 position, float rotation, float scale)
+{
+    const int parent_index = parent_bone_index < 0 ? -1 : parent_bone_index;
+    bone_transforms.push_back({ parent_index, position.x, position.y, rotation, scale });
+    return int(bone_transforms.size() - 1);
+}
+
+void MeshPotatoNode::set_bone_transform(int bone_idx, Vector2 position, float rotation, float scale)
+{
+    if (bone_idx < 0 || bone_idx >= int(bone_transforms.size()))
+    {
+        return;
+    }
+
+    bone_transforms[bone_idx].position_x = position.x;
+    bone_transforms[bone_idx].position_y = position.y;
+    bone_transforms[bone_idx].rotation = rotation;
+    bone_transforms[bone_idx].scale = scale;
+    apply_bone_skinning();
+}
+
+void MeshPotatoNode::set_vertex_bone_weight(int vertex_idx, int bone_idx, float weight)
+{
+    if (vertex_idx < 0 || vertex_idx >= int(vertex_bone_weights.size()) || bone_idx < 0 || bone_idx >= int(bone_transforms.size()))
+    {
+        return;
+    }
+
+    vertex_bone_weights[vertex_idx].clear();
+    vertex_bone_weights[vertex_idx].push_back({ bone_idx, weight });
+    apply_bone_skinning();
+}
+
+void MeshPotatoNode::clear_bone_weights(int vertex_idx)
+{
+    if (vertex_idx < 0 || vertex_idx >= int(vertex_bone_weights.size()))
+    {
+        return;
+    }
+
+    vertex_bone_weights[vertex_idx].clear();
+    vertex_bone_weights[vertex_idx].push_back({ 0, 1.0f });
+    apply_bone_skinning();
+}
+
+void MeshPotatoNode::apply_bone_skinning()
+{
+    if (!bone_rig_enabled || core_mesh.vertex_count == 0 || core_mesh.base_x == nullptr || core_mesh.base_y == nullptr || core_mesh.curr_x == nullptr || core_mesh.curr_y == nullptr)
+    {
+        return;
+    }
+
+    for (uint32_t i = 0; i < core_mesh.vertex_count; ++i)
+    {
+        Vector2 result = Vector2(core_mesh.base_x[i], core_mesh.base_y[i]);
+        float total_weight = 0.0f;
+        for (const BoneWeight &weight : vertex_bone_weights[i])
+        {
+            if (weight.bone_index < 0 || weight.bone_index >= int(bone_transforms.size()))
+            {
+                continue;
+            }
+
+            const BoneTransform &bone = bone_transforms[weight.bone_index];
+            const float cos_a = std::cos(bone.rotation);
+            const float sin_a = std::sin(bone.rotation);
+            Vector2 local = Vector2(result.x - bone.position_x, result.y - bone.position_y);
+            Vector2 rotated = Vector2(local.x * cos_a - local.y * sin_a, local.x * sin_a + local.y * cos_a);
+            Vector2 scaled = Vector2(rotated.x * bone.scale, rotated.y * bone.scale);
+            result += scaled * weight.weight;
+            total_weight += weight.weight;
+        }
+
+        if (total_weight > 0.0f)
+        {
+            result = Vector2(core_mesh.base_x[i], core_mesh.base_y[i]) + (result - Vector2(core_mesh.base_x[i], core_mesh.base_y[i])) * (1.0f / total_weight);
+        }
+
+        core_mesh.curr_x[i] = result.x;
+        core_mesh.curr_y[i] = result.y;
+    }
+
+    update_deformation();
+}
+
 void MeshPotatoNode::initialize_warp_grid(int columns, int rows, float cell_width, float cell_height, Vector2 offset)
 {
     if (columns < 2 || rows < 2 || cell_width <= 0.0f || cell_height <= 0.0f) return;
@@ -375,51 +769,7 @@ void MeshPotatoNode::initialize_warp_grid(int columns, int rows, float cell_widt
         }
     }
 
-    if (core_mesh.vertex_count > 0 && core_mesh.base_x != nullptr && core_mesh.base_y != nullptr)
-    {
-        grid.total_bound_vertices = core_mesh.vertex_count;
-        grid.vertex_bindings = new WarpGridVertexBinding[grid.total_bound_vertices]();
-
-        for (uint32_t i = 0; i < grid.total_bound_vertices; ++i)
-        {
-            float vx = core_mesh.base_x[i];
-            float vy = core_mesh.base_y[i];
-
-            int local_col = 0;
-            int local_row = 0;
-            if (columns > 1) {
-                local_col = int((vx - offset.x) / cell_width);
-                if (local_col < 0) local_col = 0;
-                if (local_col >= columns - 1) local_col = columns - 2;
-            }
-            if (rows > 1) {
-                local_row = int((vy - offset.y) / cell_height);
-                if (local_row < 0) local_row = 0;
-                if (local_row >= rows - 1) local_row = rows - 2;
-            }
-
-            int idx00 = local_row * columns + local_col;
-            int idx10 = idx00 + 1;
-            int idx01 = idx00 + columns;
-            int idx11 = idx01 + 1;
-
-            float cell_x = offset.x + local_col * cell_width;
-            float cell_y = offset.y + local_row * cell_height;
-            float u = (cell_width == 0.0f) ? 0.0f : (vx - cell_x) / cell_width;
-            float v = (cell_height == 0.0f) ? 0.0f : (vy - cell_y) / cell_height;
-            if (u < 0.0f) u = 0.0f;
-            if (u > 1.0f) u = 1.0f;
-            if (v < 0.0f) v = 0.0f;
-            if (v > 1.0f) v = 1.0f;
-
-            grid.vertex_bindings[i].control_indices[0] = idx00;
-            grid.vertex_bindings[i].control_indices[1] = idx10;
-            grid.vertex_bindings[i].control_indices[2] = idx01;
-            grid.vertex_bindings[i].control_indices[3] = idx11;
-            grid.vertex_bindings[i].u_weight = u;
-            grid.vertex_bindings[i].v_weight = v;
-        }
-    }
+    rebind_warp_grid_vertices();
 }
 
 void MeshPotatoNode::set_warp_control_point(int col, int row, Vector2 target_pos)
@@ -496,12 +846,16 @@ void MeshPotatoNode::update_warp_deformation()
 		return;
 	}
 	WarpGridPool &grid = core_warps[0];
-	// FALLBACK: If vertex bindings are missing, rebind or skip warp
+	// FALLBACK: If vertex bindings are missing, rebind them before evaluating the warp.
 	if (grid.vertex_bindings == nullptr || grid.total_bound_vertices != core_mesh.vertex_count)
 	{
-		UtilityFunctions::print_verbose(String("MeshPotato: Warp vertex bindings missing or mismatched. Skipping warp evaluation."));
-		update_deformation();
-		return;
+		UtilityFunctions::print_verbose(String("MeshPotato: Warp vertex bindings missing or mismatched. Rebinding before evaluation."));
+		rebind_warp_grid_vertices();
+		if (grid.vertex_bindings == nullptr || grid.total_bound_vertices != core_mesh.vertex_count)
+		{
+			update_deformation();
+			return;
+		}
 	}
 	if (grid.control_x == nullptr || grid.control_y == nullptr || grid.total_grid_points == 0)
 	{

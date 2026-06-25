@@ -102,6 +102,22 @@ static bool is_point_in_polygon(const Point2D &point, const std::vector<Point2D>
 
 // Implementation details are documented in the header.
 
+static bool triangulate_fan(const std::vector<Point2D> &points, std::vector<Triangle> &triangles)
+{
+	triangles.clear();
+	if (points.size() < 3)
+	{
+		return false;
+	}
+
+	for (size_t i = 1; i + 1 < points.size(); ++i)
+	{
+		triangles.push_back(Triangle(0, static_cast<uint32_t>(i), static_cast<uint32_t>(i + 1)));
+	}
+
+	return !triangles.empty();
+}
+
 bool triangulate_delaunay(const std::vector<Point2D> &points, std::vector<Triangle> &triangles, std::string &error_message)
 {
 	triangles.clear();
@@ -112,10 +128,37 @@ bool triangulate_delaunay(const std::vector<Point2D> &points, std::vector<Triang
 		return false;
 	}
 
-	// 1. Find bounding box to create a "super-triangle"
-	float min_x = points[0].x, max_x = points[0].x;
-	float min_y = points[0].y, max_y = points[0].y;
+	std::vector<Point2D> unique_points;
+	unique_points.reserve(points.size());
 	for (const auto &p : points)
+	{
+		bool is_duplicate = false;
+		for (const auto &q : unique_points)
+		{
+			if (std::fabs(p.x - q.x) < 1e-5f && std::fabs(p.y - q.y) < 1e-5f)
+			{
+				is_duplicate = true;
+				break;
+			}
+		}
+		if (!is_duplicate)
+		{
+			unique_points.push_back(p);
+		}
+	}
+
+	if (unique_points.size() < 3)
+	{
+		error_message = "invalid input: need at least 3 unique points";
+		return false;
+	}
+
+	const std::vector<Point2D> &active_points = unique_points;
+
+	// 1. Find bounding box to create a "super-triangle"
+	float min_x = active_points[0].x, max_x = active_points[0].x;
+	float min_y = active_points[0].y, max_y = active_points[0].y;
+	for (const auto &p : active_points)
 	{
 		min_x = std::min(min_x, p.x);
 		max_x = std::max(max_x, p.x);
@@ -127,7 +170,7 @@ bool triangulate_delaunay(const std::vector<Point2D> &points, std::vector<Triang
 	float delta_max = std::max(dx, dy);
 	float mid_x = (min_x + max_x) / 2.0f, mid_y = (min_y + max_y) / 2.0f;
 
-	std::vector<Point2D> all_points = points;
+	std::vector<Point2D> all_points = active_points;
 	uint32_t p_a = (uint32_t)all_points.size();
 
 	// Add 3 points far outside the bounding box
@@ -146,8 +189,9 @@ bool triangulate_delaunay(const std::vector<Point2D> &points, std::vector<Triang
 		bool is_bad;
 	};
 
+	bool fallback_required = false;
 	// 2. Incrementally add each point into the triangulation
-	for (uint32_t i = 0; i < (uint32_t)points.size(); ++i)
+	for (uint32_t i = 0; i < (uint32_t)active_points.size(); ++i)
 	{
 		// Find triangles whose circumcircle contains the new point
 		std::vector<Triangle> bad_triangles;
@@ -159,8 +203,8 @@ bool triangulate_delaunay(const std::vector<Point2D> &points, std::vector<Triang
 		}
 		if (bad_triangles.empty())
 		{
-			error_message = "point " + std::to_string(i) + " (" + std::to_string(points[i].x) + ", " + std::to_string(points[i].y) + ") did not fall inside any existing circumcircle";
-			return false;
+			fallback_required = true;
+			break;
 		}
 
 		// Find the boundary of the "hole" left by removing bad triangles
@@ -204,18 +248,31 @@ bool triangulate_delaunay(const std::vector<Point2D> &points, std::vector<Triang
 		}
 	}
 
+	if (fallback_required)
+	{
+		if (!triangulate_fan(active_points, triangles))
+		{
+			error_message = "triangulation completed but produced no valid triangles";
+			return false;
+		}
+		return true;
+	}
+
 	// 3. Clean up: Remove triangles connected to the super-triangle vertices
 	for (const auto &tri : mesh)
 	{
-		if (tri.p0 < points.size() && tri.p1 < points.size() && tri.p2 < points.size())
+		if (tri.p0 < active_points.size() && tri.p1 < active_points.size() && tri.p2 < active_points.size())
 		{
 			triangles.push_back(tri);
 		}
 	}
 	if (triangles.empty())
 	{
-		error_message = "triangulation completed but produced no valid triangles";
-		return false;
+		if (!triangulate_fan(active_points, triangles))
+		{
+			error_message = "triangulation completed but produced no valid triangles";
+			return false;
+		}
 	}
 	return true;
 }

@@ -1,0 +1,1 @@
+/home/nixmare04/Documents/apps/Godot_v4.5-stable_linux.x86_64 --path project/
